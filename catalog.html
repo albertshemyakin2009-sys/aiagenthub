@@ -89,12 +89,13 @@
                  data-i18n="catalog_search_placeholder" placeholder="Поиск по названию, нише или стеку..." />
         </div>
         <div class="filter-chips" id="filterChips">
-          <div class="filter-chip active" data-category="all" data-i18n="filter_all">Все категории</div>
-          <div class="filter-chip" data-category="Support">Support</div>
-          <div class="filter-chip" data-category="Sales">Sales</div>
-          <div class="filter-chip" data-category="Marketing">Marketing</div>
-          <div class="filter-chip" data-category="DevTools">DevTools</div>
-          <div class="filter-chip" data-category="Ops">Ops &amp; Automation</div>
+          <button class="filter-chip active" data-category="all" data-i18n="filter_all" type="button">Все категории</button>
+          <button class="filter-chip" data-category="Support" type="button">Support</button>
+          <button class="filter-chip" data-category="Sales" type="button">Sales</button>
+          <button class="filter-chip" data-category="Marketing" type="button">Marketing</button>
+          <button class="filter-chip" data-category="DevTools" type="button">DevTools</button>
+          <button class="filter-chip" data-category="Ops" type="button">Ops &amp; Automation</button>
+          <button class="filter-chip" data-filter="favorites" type="button" data-i18n="catalog_filter_favorites">Избранные</button>
         </div>
         <div class="agents-grid" id="catalogAgents"></div>
       </div>
