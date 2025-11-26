@@ -174,6 +174,55 @@ const AGENTS = [
 ];
 
 
+// --- Favorites helpers ---
+const FAVORITES_STORAGE_KEY = "aiagenthub_favorites";
+let FAVORITE_AGENT_IDS = [];
+
+function loadFavorites() {
+  try {
+    const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveFavorites(ids) {
+  try {
+    localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(ids));
+  } catch {}
+}
+
+function isFavorite(id) {
+  return FAVORITE_AGENT_IDS.includes(id);
+}
+
+function toggleFavorite(id) {
+  if (!id) return;
+  if (isFavorite(id)) {
+    FAVORITE_AGENT_IDS = FAVORITE_AGENT_IDS.filter((item) => item !== id);
+  } else {
+    FAVORITE_AGENT_IDS = [...FAVORITE_AGENT_IDS, id];
+  }
+  saveFavorites(FAVORITE_AGENT_IDS);
+}
+
+function updateFavoriteState(id) {
+  const card = document.querySelector(`.agent-card[data-agent-id="${id}"]`);
+  if (!card) return;
+  const favorite = isFavorite(id);
+  card.classList.toggle("agent-card--favorite", favorite);
+  const btn = card.querySelector(".agent-fav-btn");
+  if (btn) {
+    btn.setAttribute("aria-pressed", favorite ? "true" : "false");
+    const icon = btn.querySelector(".agent-fav-icon");
+    if (icon) icon.textContent = favorite ? "★" : "☆";
+  }
+}
+
+FAVORITE_AGENT_IDS = loadFavorites();
+
 // --- i18n dictionary (ключевые тексты) ---
 const I18N = {
   ru: {
@@ -236,6 +285,7 @@ const I18N = {
     auth_tab_register: "Регистрация",
     auth_title: "Вход / регистрация",
     catalog_search_placeholder: "Поиск по названию, нише или стеку...",
+     catalog_filter_favorites: "Избранные",
     catalog_subtitle: "Исследуй готовых ассистентов для поддержки клиентов, продаж, маркетинга, разработки и внутренних операций.",
     catalog_title: "Каталог AI-агентов",
     filter_all: "Все категории",
@@ -308,6 +358,7 @@ const I18N = {
     support_subtitle: "Только технические вопросы: баги, доступ, работа агентов.",
     support_title: "Техническая поддержка",
     support_topic_label: "Тип проблемы",
+    favorite_label: "Избранное",
   },
   en: {
     about_capability_1_text: "Take over repetitive tasks: replies, data lookup, drafts of emails and reports.",
@@ -369,6 +420,7 @@ const I18N = {
     auth_tab_register: "Sign up",
     auth_title: "Sign in / Sign up",
     catalog_search_placeholder: "Search by name, niche or stack...",
+    catalog_filter_favorites: "Favorites",
     catalog_subtitle: "Explore assistants for support, sales, marketing, engineering and ops.",
     catalog_title: "AI Agents Catalog",
     filter_all: "All categories",
@@ -441,6 +493,7 @@ const I18N = {
     support_subtitle: "Report bugs, access issues or agent problems.",
     support_title: "Technical support",
     support_topic_label: "Issue type",
+     favorite_label: "Favorite",
   }
 };// --- Lang helpers ---
 function getCurrentLang() {
@@ -567,14 +620,21 @@ function closeAuthModal() {
 
 // --- Agent card template ---
 function agentCardHTML(a) {
+   const favorite = isFavorite(a.id);
   return `
-    <article class="agent-card" data-agent-id="${a.id}">
+    <article class="agent-card ${favorite ? "agent-card--favorite" : ""}" data-agent-id="${a.id}">
       <div class="agent-card-header">
         <div>
           <div class="agent-name">${a.name}</div>
           <div class="agent-desc">${a.short}</div>
         </div>
-        <div class="agent-category">${a.category}</div>
+        <div class="agent-header-actions">
+          <div class="agent-category">${a.category}</div>
+          <button class="agent-fav-btn" type="button" aria-pressed="${favorite ? "true" : "false"}">
+            <span class="agent-fav-icon">${favorite ? "★" : "☆"}</span>
+            <span class="visually-hidden" data-i18n="favorite_label">Favorite</span>
+          </button>
+        </div>
       </div>
       <div class="agent-tags">
         ${a.tags.map((t) => `<span class="agent-tag">${t}</span>`).join("")}
@@ -813,13 +873,16 @@ if (themeSelect || currencySelect || resetSettingsBtn) {
     if (!catalogGrid) return;
     const query = (searchInput?.value || "").toLowerCase();
     const activeChip = document.querySelector("#filterChips .filter-chip.active");
-    const category = activeChip ? activeChip.getAttribute("data-category") : "all";
+     const category = activeChip?.getAttribute("data-category") || "all";
+    const favoritesOnly = activeChip?.getAttribute("data-filter") === "favorites";
 
     const filtered = AGENTS.filter((a) => {
       const matchesCategory = category === "all" || a.category === category;
+      const inFavorites = !favoritesOnly || isFavorite(a.id);
       const text = (a.name + " " + a.short + " " + a.tags.join(" ")).toLowerCase();
       const matchesQuery = !query || text.includes(query);
-      return matchesCategory && matchesQuery;
+      
+      return matchesCategory && inFavorites && matchesQuery;
     });
 
     catalogGrid.innerHTML = filtered.length
@@ -873,6 +936,19 @@ if (themeSelect || currencySelect || resetSettingsBtn) {
   
 // Agent actions: connect + more (delegated)
 document.addEventListener("click", (e) => {
+  const favoriteBtn = e.target.closest(".agent-fav-btn");
+  if (favoriteBtn) {
+    e.stopPropagation();
+    const card = favoriteBtn.closest(".agent-card");
+    const id = card?.getAttribute("data-agent-id");
+    if (id) {
+      toggleFavorite(id);
+      updateFavoriteState(id);
+      renderCatalog();
+    }
+    return;
+  }
+
   const moreBtn = e.target.closest(".more-btn");
   if (moreBtn) {
     const card = moreBtn.closest(".agent-card");
@@ -898,15 +974,14 @@ document.addEventListener("click", (e) => {
   }
 
   const connectBtn = e.target.closest(".connect-btn");
-
-    if (connectBtn) {
-      if (!isAuthedOrGuest()) {
-        openAuthModal();
-      } else {
-        alert("Подключение агента (демо). В реальном запуске здесь логика интеграции.");
-      }
+   if (connectBtn) {
+    if (!isAuthedOrGuest()) {
+      openAuthModal();
+    } else {
+      alert("Подключение агента (демо). В реальном запуске здесь логика интеграции.");
     }
-  });
+   }
+});
 
   
 // Auto-open auth modal on first visit to main page
